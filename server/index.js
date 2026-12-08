@@ -17,6 +17,8 @@ import contactRoutes from './routes/contacts.js';
 import webhookRoutes from './routes/webhooks.js';
 import systemRoutes, { publicApi } from './routes/system.js';
 import demoRoutes from './routes/demo.js';
+import labelRoutes from './routes/labels.js';
+import reportRoutes from './routes/reports.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -63,6 +65,8 @@ app.use('/api', inboxRoutes);
 app.use('/api', contactRoutes);
 app.use('/api', systemRoutes);
 app.use('/api', demoRoutes);
+app.use('/api', labelRoutes);
+app.use('/api', reportRoutes);
 
 /* Dashboard stats: /api/:orgId/stats (tenant-scoped) */
 app.get('/api/:orgId/stats', requireOrg, statsHandler);

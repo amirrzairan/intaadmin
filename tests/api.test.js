@@ -253,3 +253,122 @@ function q_getTelegramChannel() {
   // channel 1 is the telegram channel created earlier in this suite
   return 1;
 }
+
+/* ============ labels / marking system ============ */
+test('labels: create, list, attach to conversation, filter, detach', async () => {
+  const created = await api('/api/1/labels', { method: 'POST', body: { name: 'فوری', color: '#ef4444', description: 'پاسخ سریع' } });
+  assert.equal(created.status, 201);
+  const labelId = created.json.label.id;
+
+  const dup = await api('/api/1/labels', { method: 'POST', body: { name: 'فوری', color: '#ef4444' } });
+  assert.equal(dup.status, 409);
+
+  const list = await api('/api/1/labels');
+  assert.ok(list.json.labels.some((l) => l.name === 'فوری'));
+
+  const convList = await api('/api/1/conversations');
+  const convId = convList.json.conversations[0].id;
+
+  const attach = await api(`/api/1/conversations/${convId}/labels`, { method: 'POST', body: { labelId } });
+  assert.equal(attach.status, 201);
+  assert.ok(attach.json.labels.some((l) => l.id === labelId));
+
+  const filtered = await api(`/api/1/conversations?labelId=${labelId}`);
+  assert.ok(filtered.json.conversations.every((c) => c.labels.some((l) => l.id === labelId)));
+
+  const detail = await api(`/api/1/conversations/${convId}`);
+  assert.ok(detail.json.conversation.labels.length >= 1);
+
+  const detach = await api(`/api/1/conversations/${convId}/labels/${labelId}`, { method: 'DELETE' });
+  assert.equal(detach.status, 200);
+  assert.equal(detach.json.labels.length, 0);
+
+  const removed = await api(`/api/1/labels/${labelId}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200);
+});
+
+test('labels are tenant isolated', async () => {
+  const other = await api('/api/auth/register', {
+    method: 'POST', auth: false,
+    body: { email: 'other-org@example.com', name: 'سازمان دوم', password: 'password123', orgName: 'سازمان دوم' },
+  });
+  const otherToken = other.json.token;
+  const otherOrgId = other.json.orgs[0].org_id;
+
+  const own = await api(`/api/${otherOrgId}/labels`, {
+    method: 'POST', auth: false,
+    headers: { authorization: `Bearer ${otherToken}` },
+    body: { name: 'برچسب خصوصی', color: '#123456' },
+  });
+  assert.equal(own.status, 201);
+
+  // labels of org 1 must not contain the other org's label
+  const mine = await api('/api/1/labels');
+  assert.ok(!mine.json.labels.some((l) => l.name === 'برچسب خصوصی'));
+});
+
+/* ============ reports / analytics ============ */
+test('reports return full analytics payload', async () => {
+  const { status, json } = await api('/api/1/reports?days=30');
+  assert.equal(status, 200);
+  for (const key of ['totals', 'daily', 'hourly', 'byChannel', 'byAgent', 'byLabel', 'byStatus', 'topContacts', 'topTags']) {
+    assert.ok(key in json, `missing ${key}`);
+  }
+  assert.equal(typeof json.totals.inbound, 'number');
+  assert.ok(json.avgResponseSeconds === null || typeof json.avgResponseSeconds === 'number');
+});
+
+test('days parameter is validated and clamped', async () => {
+  const bad = await api('/api/1/reports?days=abc');
+  assert.equal(bad.status, 200);
+  assert.equal(bad.json.days, 30); // falls back to default
+
+  const huge = await api('/api/1/reports?days=99999');
+  assert.ok(huge.json.days <= 365);
+});
+
+/* ============ global search ============ */
+test('global search finds conversations and messages', async () => {
+  await api('/api/1/conversations/' + (await api('/api/1/conversations')).json.conversations[0].id + '/messages', {
+    method: 'POST', body: { text: 'کد پیگیری اختصاصی ۹۸۷۶۵۴' },
+  });
+  const { status, json } = await api('/api/1/search?q=' + encodeURIComponent('۹۸۷۶۵۴'));
+  assert.equal(status, 200);
+  assert.ok(json.messages.length >= 1);
+  assert.ok(json.conversations.length >= 1);
+
+  const short = await api('/api/1/search?q=' + encodeURIComponent('ا'));
+  assert.equal(short.status, 200);
+  assert.equal(short.json.messages.length, 0);
+});
+
+/* ============ CSV export ============ */
+test('CSV export returns utf-8 BOM file with headers', async () => {
+  const res = await fetch(`${BASE}/api/1/export/conversations`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') || '', /text\/csv/);
+  assert.match(res.headers.get('content-disposition') || '', /attachment; filename=/);
+  // fetch's text() strips the BOM, so inspect raw bytes instead
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]); // UTF-8 BOM for Excel
+  const text = new TextDecoder('utf-8').decode(bytes);
+  assert.match(text, /شناسه/);
+  assert.match(text, /مخاطب/);
+
+  const bad = await fetch(`${BASE}/api/1/export/unknown`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(bad.status, 400);
+});
+
+/* ============ viewer restrictions on labels ============ */
+test('viewer cannot attach labels', async () => {
+  const login = await api('/api/auth/login', { method: 'POST', auth: false, body: { email: 'viewer@example.com', password: 'password123' } });
+  const viewerToken = login.json.token;
+  const created = await api('/api/1/labels', { method: 'POST', body: { name: 'برای تست', color: '#3563ff' } });
+  const convId = (await api('/api/1/conversations')).json.conversations[0].id;
+  const res = await api(`/api/1/conversations/${convId}/labels`, {
+    method: 'POST', auth: false,
+    headers: { authorization: `Bearer ${viewerToken}` },
+    body: { labelId: created.json.label.id },
+  });
+  assert.equal(res.status, 403);
+});

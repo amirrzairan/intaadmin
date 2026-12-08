@@ -3,18 +3,23 @@ import { q, logActivity } from '../lib/db.js';
 import { requireUser, requireOrg } from '../lib/auth.js';
 import { requireWriter } from '../lib/guards.js';
 import { sendOutbound, publicMessage, publicContact, safeJson } from '../lib/inbox.js';
+import { labelsForConversation } from './labels.js';
 
 const router = express.Router();
 router.use(requireUser);
 
 /* Conversation list with filters */
 router.get('/:orgId/conversations', requireOrg, (req, res) => {
-  const { status, channelId, assignee, search, unread } = req.query;
+  const { status, channelId, assignee, search, unread, labelId, priority } = req.query;
   const clauses = ['cv.org_id = ?'];
   const params = [req.org.id];
   if (status && ['open', 'pending', 'closed'].includes(status)) { clauses.push('cv.status = ?'); params.push(status); }
   if (channelId) { clauses.push('cv.channel_id = ?'); params.push(Number(channelId)); }
   if (unread === '1') clauses.push('cv.unread_count > 0');
+  if (labelId) {
+    clauses.push('cv.id IN (SELECT conversation_id FROM conversation_labels WHERE label_id = ? AND org_id = ?)');
+    params.push(Number(labelId), req.org.id);
+  }
   if (assignee === 'me') { clauses.push('cv.assignee_id = ?'); params.push(req.user.id); }
   else if (assignee === 'unassigned') clauses.push('cv.assignee_id IS NULL');
   if (search) {
@@ -27,7 +32,10 @@ router.get('/:orgId/conversations', requireOrg, (req, res) => {
     `SELECT cv.id, cv.status, cv.unread_count, cv.last_message_at, cv.last_message_preview,
             cv.assignee_id, c.id AS contact_id, c.name AS contact_name, c.username, c.phone,
             c.tags, ch.type AS channel_type, ch.id AS channel_id, ch.name AS channel_name,
-            u.name AS assignee_name
+            u.name AS assignee_name,
+            (SELECT GROUP_CONCAT(l.id || ':' || l.name || ':' || l.color, '||')
+               FROM conversation_labels cl JOIN labels l ON l.id = cl.label_id
+              WHERE cl.conversation_id = cv.id) AS label_blob
        FROM conversations cv
        JOIN contacts c ON c.id = cv.contact_id
        JOIN channels ch ON ch.id = cv.channel_id
@@ -38,7 +46,19 @@ router.get('/:orgId/conversations', requireOrg, (req, res) => {
     ...params
   );
   res.json({
-    conversations: rows.map((r) => ({ ...r, tags: safeJson(r.tags, []) })),
+    conversations: rows.map((r) => {
+      const { label_blob: blob, ...rest } = r;
+      return {
+        ...rest,
+        tags: safeJson(r.tags, []),
+        labels: blob
+          ? blob.split('||').map((part) => {
+              const [id, name, color] = part.split(':');
+              return { id: Number(id), name, color };
+            })
+          : [],
+      };
+    }),
   });
 });
 
@@ -66,7 +86,12 @@ router.get('/:orgId/conversations/:convId', requireOrg, (req, res) => {
   q.run('UPDATE conversations SET unread_count = 0 WHERE id = ?', conv.id);
 
   res.json({
-    conversation: { ...conv, tags: safeJson(conv.tags, []), contact_tags: safeJson(conv.tags, []) },
+    conversation: {
+      ...conv,
+      tags: safeJson(conv.tags, []),
+      contact_tags: safeJson(conv.tags, []),
+      labels: labelsForConversation(conv.id),
+    },
     messages: messages.map(publicMessage),
   });
 });
@@ -154,6 +179,13 @@ router.post('/:orgId/conversations/bulk', requireOrg, (req, res) => {
     q.run(`UPDATE conversations SET status = 'open' WHERE org_id = ? AND id IN (${ph})`, req.org.id, ...safeIds);
   } else if (action === 'assign') {
     q.run(`UPDATE conversations SET assignee_id = ? WHERE org_id = ? AND id IN (${ph})`, Number(value) || req.user.id, req.org.id, ...safeIds);
+  } else if (action === 'label' && value) {
+    const labelId = Number(value);
+    const label = q.get('SELECT id FROM labels WHERE id = ? AND org_id = ?', labelId, req.org.id);
+    if (!label) return res.status(400).json({ error: 'برچسب نامعتبر است.' });
+    for (const id of safeIds) {
+      q.run('INSERT OR IGNORE INTO conversation_labels (org_id, conversation_id, label_id) VALUES (?, ?, ?)', req.org.id, id, labelId);
+    }
   } else if (action === 'markRead') {
     q.run(`UPDATE conversations SET unread_count = 0 WHERE org_id = ? AND id IN (${ph})`, req.org.id, ...safeIds);
   } else {

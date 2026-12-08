@@ -123,6 +123,38 @@ export const api = {
   deleteApiKey: (orgId: number, id: number) =>
     request<any>(`/orgs/${orgId}/api-keys/${id}`, { method: 'DELETE' }),
 
+  /* labels (marking system) */
+  labels: (orgId: number) => request<{ labels: Label[] }>(`/${orgId}/labels`),
+  createLabel: (orgId: number, body: { name: string; color: string; description?: string }) =>
+    request<{ label: Label }>(`/${orgId}/labels`, { method: 'POST', body }),
+  updateLabel: (orgId: number, id: number, body: { name?: string; color?: string; description?: string }) =>
+    request<{ label: Label }>(`/${orgId}/labels/${id}`, { method: 'PATCH', body }),
+  deleteLabel: (orgId: number, id: number) => request<any>(`/${orgId}/labels/${id}`, { method: 'DELETE' }),
+  attachLabel: (orgId: number, convId: number, labelId: number) =>
+    request<{ labels: Label[] }>(`/${orgId}/conversations/${convId}/labels`, { method: 'POST', body: { labelId } }),
+  detachLabel: (orgId: number, convId: number, labelId: number) =>
+    request<{ labels: Label[] }>(`/${orgId}/conversations/${convId}/labels/${labelId}`, { method: 'DELETE' }),
+
+  /* analytics */
+  reports: (orgId: number, days = 30) => request<Reports>(`/${orgId}/reports?days=${days}`),
+  search: (orgId: number, q: string) =>
+    request<{ conversations: any[]; contacts: any[]; messages: any[] }>(`/${orgId}/search?q=${encodeURIComponent(q)}`),
+  exportCsv: (orgId: number, kind: 'conversations' | 'contacts' | 'messages') =>
+    fetch(`/api/${orgId}/export/${kind}`, {
+      headers: auth.token ? { authorization: `Bearer ${auth.token}` } : {},
+    }).then(async (res) => {
+      if (!res.ok) throw new ApiError('خروجی گرفتن ناموفق بود.', res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `hamrah-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    }),
+
   adminOverview: () => request<any>('/admin/overview'),
   adminUpdateUser: (id: number, body: any) => request<any>(`/admin/users/${id}`, { method: 'PATCH', body }),
 };
@@ -146,6 +178,22 @@ export type Channel = {
   createdAt: string;
 };
 
+export type Label = { id: number; name: string; color: string; description?: string | null; usage_count?: number };
+
+export type Reports = {
+  days: number;
+  totals: Record<string, number>;
+  avgResponseSeconds: number | null;
+  daily: { day: string; inbound: number; outbound: number; total: number }[];
+  hourly: { hour: number; total: number }[];
+  byChannel: { id: number; type: string; name: string; conversations: number; messages: number }[];
+  byAgent: { id: number; name: string; email: string; messages: number; conversations: number }[];
+  byLabel: { id: number; name: string; color: string; conversations: number }[];
+  byStatus: { status: string; total: number }[];
+  topContacts: { id: number; name: string | null; username: string | null; phone: string | null; messages: number }[];
+  topTags: { name: string; count: number }[];
+};
+
 export type Conversation = {
   id: number;
   status: 'open' | 'pending' | 'closed';
@@ -162,10 +210,12 @@ export type Conversation = {
   channel_type: string;
   channel_id: number;
   channel_name: string;
+  labels: Label[];
 };
 
 export type ConversationDetail = Conversation & {
   contact_name: string | null;
+  labels: Label[];
   email: string | null;
   avatar_url: string | null;
   is_blocked: number;
