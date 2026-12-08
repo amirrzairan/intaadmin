@@ -1,0 +1,28 @@
+[Unit]
+Description=Hamrah Payam - Multi-channel messaging platform
+Documentation=https://github.com/amirrzairan/intaadmin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hamrah
+Group=hamrah
+WorkingDirectory=/opt/hamrah
+EnvironmentFile=/opt/hamrah/.env
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hamrah
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/hamrah/data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,31 @@
+{
+  "name": "hamrah-payam",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hamrah Payam - Multi-tenant messaging platform (Instagram, Telegram, WhatsApp, Bale, Soroush, Eitaa, Rubika, Webchat)",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev:server": "node --watch server/index.js",
+    "dev:web": "npm --prefix web run dev",
+    "dev": "concurrently -n server,web -c blue,magenta \"npm run dev:server\" \"npm run dev:web\"",
+    "build": "npm --prefix web install && npm --prefix web run build",
+    "setup": "npm install && npm run build",
+    "migrate": "node server/lib/migrate.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js"
+  },
+  "dependencies": {
+    "compression": "^1.7.5",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
