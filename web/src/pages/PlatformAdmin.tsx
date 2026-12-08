@@ -11,6 +11,9 @@ export default function PlatformAdmin() {
   const [error, setError] = useState('');
   const [resetUser, setResetUser] = useState<any>(null);
   const [newPassword, setNewPassword] = useState('');
+  const [deleteUser, setDeleteUser] = useState<any>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [busyDelete, setBusyDelete] = useState(false);
 
   async function load() {
     try {
@@ -41,6 +44,21 @@ export default function PlatformAdmin() {
   async function toggleUser(id: number, isActive: boolean) {
     await api.adminUpdateUser(id, { isActive });
     await load();
+  }
+
+  async function performDeleteUser() {
+    if (!deleteUser) return;
+    setBusyDelete(true);
+    try {
+      await api.adminDeleteUser(deleteUser.id);
+      setDeleteUser(null);
+      setDeleteConfirm('');
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusyDelete(false);
+    }
   }
 
   async function resetPassword() {
@@ -133,9 +151,17 @@ export default function PlatformAdmin() {
                     <div className="flex gap-1">
                       <button className="btn-ghost btn-sm" onClick={() => setResetUser(u)}>تغییر رمز</button>
                       {u.id !== user.id && (
-                        <button className="btn-ghost btn-sm" onClick={() => toggleUser(u.id, !u.is_active)}>
-                          {u.is_active ? 'غیرفعال' : 'فعال'}
-                        </button>
+                        <>
+                          <button className="btn-ghost btn-sm" onClick={() => toggleUser(u.id, !u.is_active)}>
+                            {u.is_active ? 'غیرفعال' : 'فعال'}
+                          </button>
+                          <button
+                            className="btn-ghost btn-sm text-rose-600 dark:text-rose-400"
+                            onClick={() => { setDeleteUser(u); setDeleteConfirm(''); }}
+                          >
+                            حذف
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>
@@ -145,6 +171,37 @@ export default function PlatformAdmin() {
           </table>
         </div>
       </div>
+
+      <Modal
+        open={!!deleteUser}
+        onClose={() => setDeleteUser(null)}
+        title="حذف قطعی کاربر"
+        description={deleteUser?.email}
+        size="sm"
+        footer={
+          <>
+            <button className="btn-ghost btn-sm" onClick={() => setDeleteUser(null)}>انصراف</button>
+            <button
+              className="btn-danger btn-sm"
+              onClick={performDeleteUser}
+              disabled={busyDelete || deleteConfirm !== 'DELETE'}
+            >
+              {busyDelete ? 'در حال حذف...' : 'حذف قطعی'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Alert>
+            حساب <strong>{deleteUser?.name}</strong> برای همیشه حذف می‌شود.
+            اگر تنها مالک سازمانی باشد، آن سازمان هم با تمام داده‌هایش حذف می‌گردد.
+          </Alert>
+          <div>
+            <label className="label">برای تأیید <code dir="ltr" className="rounded bg-slate-100 px-1 dark:bg-white/10">DELETE</code> را بنویسید</label>
+            <input className="input" dir="ltr" value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder="DELETE" />
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={!!resetUser} onClose={() => setResetUser(null)} title={`تغییر رمز ${resetUser?.name || ''}`}>
         <div className="space-y-3">

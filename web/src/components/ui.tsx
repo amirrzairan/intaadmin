@@ -357,3 +357,24 @@ export function Progress({ value, tone = 'brand' }: { value: number; tone?: 'bra
     </div>
   );
 }
+
+/* ---------- Danger zone wrapper ---------- */
+export function DangerZone({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 dark:border-rose-500/25 dark:bg-rose-500/[.06]">
+      <div className="flex items-start gap-2.5">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
+            <path d="M12 9v4M12 17h.01" />
+            <path d="M10.3 3.9 2.5 17.4A1.9 1.9 0 0 0 4.2 20.3h15.6a1.9 1.9 0 0 0 1.7-2.9L13.7 3.9a1.9 1.9 0 0 0-3.4 0Z" />
+          </svg>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-bold text-rose-800 dark:text-rose-200">{title}</div>
+          <p className="mt-0.5 text-[11px] leading-5 text-rose-700/80 dark:text-rose-300/80">{description}</p>
+          <div className="mt-3">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ type SessionState = {
   login: (email: string, password: string) => Promise<void>;
   register: (body: { email: string; name: string; password: string; orgName?: string }) => Promise<void>;
   logout: () => Promise<void>;
+  deleteAccount: (confirmText: string, password: string) => Promise<void>;
   switchOrg: (orgId: number) => void;
   setOrgs: (orgs: Org[]) => void;
 };
@@ -82,6 +83,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         auth.set(payload.token);
         if (payload.orgs?.[0]) localStorage.setItem(ORG_KEY, String(payload.orgs[0].org_id));
         applySession({ user: payload.user, orgs: payload.orgs, activeOrgId: payload.activeOrgId });
+      },
+      async deleteAccount(confirmText: string, password: string) {
+        await (await import('./api')).api.deleteMe({ confirm: confirmText, password });
+        auth.set(null);
+        localStorage.removeItem(ORG_KEY);
+        setUser(null);
+        setOrgs([]);
+        setActiveOrgId(null);
       },
       async logout() {
         try { await api.logout(); } catch { /* ignore */ }

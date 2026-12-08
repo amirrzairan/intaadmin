@@ -129,4 +129,58 @@ router.patch('/me', requireUser, (req, res) => {
   res.json({ ok: true, user: publicUser(q.get('SELECT * FROM users WHERE id = ?', req.user.id)) });
 });
 
+/**
+ * Danger zone: permanently delete the current account.
+ * Removes the user row (memberships, invites, activity refs cascade).
+ * Organizations where the user is the last owner are deleted along with
+ * all their channels, contacts, conversations and messages.
+ */
+router.delete('/me', requireUser, (req, res) => {
+  const confirmText = String(req.body?.confirm || '').trim();
+  if (confirmText !== 'DELETE') {
+    return res.status(400).json({
+      error: 'برای حذف حساب، عبارت DELETE را دقیقاً وارد کنید.',
+      requiresConfirm: 'DELETE',
+    });
+  }
+  const password = String(req.body?.password || '');
+  const user = q.get('SELECT * FROM users WHERE id = ?', req.user.id);
+  if (!user) return res.status(404).json({ error: 'حساب پیدا نشد.' });
+  if (!verifyPassword(password, user.password_hash)) {
+    return res.status(400).json({ error: 'رمز عبور صحیح نیست.' });
+  }
+
+  // Orgs this user owns; keep shared orgs that still have another owner
+  const owned = q.all(
+    "SELECT org_id FROM memberships WHERE user_id = ? AND role = 'owner'", user.id
+  );
+  const deletedOrgs = [];
+  for (const { org_id } of owned) {
+    const otherOwners = q.get(
+      "SELECT COUNT(*) c FROM memberships WHERE org_id = ? AND role = 'owner' AND user_id != ?",
+      org_id, user.id
+    ).c;
+    if (otherOwners === 0) {
+      const org = q.get('SELECT name FROM orgs WHERE id = ?', org_id);
+      q.run('DELETE FROM orgs WHERE id = ?', org_id); // cascades to channels/contacts/conversations/messages
+      if (org) deletedOrgs.push(org.name);
+    }
+  }
+
+  q.run('DELETE FROM users WHERE id = ?', user.id);
+  res.clearCookie(SESSION_COOKIE);
+  res.json({ ok: true, deletedOrgs });
+});
+
+/* Cancel any pending invitations for the current user's email */
+router.get('/me/invites', requireUser, (req, res) => {
+  res.json({
+    invites: q.all(
+      `SELECT i.id, i.email, i.role, i.created_at, i.expires_at, o.name AS org_name
+         FROM invites i JOIN orgs o ON o.id = i.org_id
+        WHERE lower(i.email) = lower(?) AND i.accepted_at IS NULL`, req.user.email
+    ),
+  });
+});
+
 export default router;
