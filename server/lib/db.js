@@ -139,6 +139,27 @@ CREATE TABLE IF NOT EXISTS api_keys (
   last_used_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS labels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '#3563ff',
+  description TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (org_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS conversation_labels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  label_id INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (conversation_id, label_id)
+);
+CREATE INDEX IF NOT EXISTS idx_conv_labels ON conversation_labels(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_msg_search ON messages(org_id, created_at);
+
 CREATE TABLE IF NOT EXISTS activity_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   org_id INTEGER REFERENCES orgs(id) ON DELETE CASCADE,

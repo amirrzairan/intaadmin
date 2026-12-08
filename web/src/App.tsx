@@ -10,6 +10,8 @@ import Contacts from './pages/Contacts';
 import Team from './pages/Team';
 import Settings from './pages/Settings';
 import PlatformAdmin from './pages/PlatformAdmin';
+import Labels from './pages/Labels';
+import Reports from './pages/Reports';
 
 function Protected() {
   const { user, loading } = useSession();
@@ -36,6 +38,8 @@ export default function App() {
           <Route path="/inbox" element={<Inbox />} />
           <Route path="/channels" element={<Channels />} />
           <Route path="/contacts" element={<Contacts />} />
+          <Route path="/labels" element={<Labels />} />
+          <Route path="/reports" element={<Reports />} />
           <Route path="/team" element={<Team />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/admin" element={<PlatformAdmin />} />

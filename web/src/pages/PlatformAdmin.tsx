@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
-import { Alert, Badge, Modal, Spinner } from '../components/ui';
+import { Alert, Badge, Modal, PageHeader, SectionHeader, Spinner, StatCard } from '../components/ui';
+import { Icon } from '../components/icons';
 import { faNum, formatDateTime, relativeTime } from '../lib/utils';
 
 export default function PlatformAdmin() {
@@ -30,11 +31,11 @@ export default function PlatformAdmin() {
   if (!data) return <Spinner />;
 
   const kpis = [
-    { label: 'کاربران', value: data.users, icon: '👤' },
-    { label: 'سازمان‌ها', value: data.orgs, icon: '🏢' },
-    { label: 'کانال‌ها', value: data.channels, icon: '🔌' },
-    { label: 'مخاطبین', value: data.contacts, icon: '👥' },
-    { label: 'پیام ۲۴ ساعت', value: data.messages24h, icon: '📨' },
+    { label: 'کاربران', value: data.users, icon: <Icon.user className="h-4 w-4" />, tone: 'brand' as const },
+    { label: 'سازمان‌ها', value: data.orgs, icon: <Icon.building className="h-4 w-4" />, tone: 'violet' as const },
+    { label: 'کانال‌ها', value: data.channels, icon: <Icon.channels className="h-4 w-4" />, tone: 'sky' as const },
+    { label: 'مخاطبین', value: data.contacts, icon: <Icon.contacts className="h-4 w-4" />, tone: 'green' as const },
+    { label: 'پیام ۲۴ ساعت', value: data.messages24h, icon: <Icon.chat className="h-4 w-4" />, tone: 'amber' as const },
   ];
 
   async function toggleUser(id: number, isActive: boolean) {
@@ -52,31 +53,28 @@ export default function PlatformAdmin() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 lg:p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900">پنل مدیر پلتفرم</h1>
-          <p className="mt-0.5 text-xs text-slate-500">نمای کل سیستم: همه سازمان‌ها، کاربران و کانال‌ها.</p>
-        </div>
-        <button className="btn-ghost btn-sm" onClick={() => { void load(); void refresh(); }}>به‌روزرسانی</button>
-      </div>
+      <PageHeader
+        title="پنل مدیر پلتفرم"
+        subtitle="نمای کل سیستم: همه سازمان‌ها، کاربران، کانال‌ها و ترافیک پیام"
+        actions={
+          <button className="btn-ghost btn-sm" onClick={() => { void load(); void refresh(); }}>
+            <Icon.bolt className="h-3.5 w-3.5" />
+            به‌روزرسانی
+          </button>
+        }
+      />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-5">
         {kpis.map((k) => (
-          <div key={k.label} className="card p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] text-slate-500">{k.label}</span>
-              <span>{k.icon}</span>
-            </div>
-            <div className="mt-1 text-xl font-bold text-slate-800 num">{faNum(k.value)}</div>
-          </div>
+          <StatCard key={k.label} label={k.label} value={faNum(k.value)} icon={k.icon} tone={k.tone} />
         ))}
       </div>
 
       <div className="card overflow-hidden">
-        <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-800">سازمان‌ها</div>
+        <div className="border-b border-slate-100 px-4 py-3 dark:border-white/[.06]"><SectionHeader title="سازمان‌ها" subtitle="همه فضاهای کاری ساخته‌شده" /></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px]">
-            <thead className="bg-slate-50">
+            <thead className="bg-slate-50/80 dark:bg-white/[.03]">
               <tr>
                 <th className="table-th">سازمان</th>
                 <th className="table-th">اعضا</th>
@@ -85,9 +83,9 @@ export default function PlatformAdmin() {
                 <th className="table-th">تاریخ ساخت</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-50">
+            <tbody className="divide-y divide-slate-50 dark:divide-white/[.04]">
               {data.orgList.map((o: any) => (
-                <tr key={o.id} className="hover:bg-slate-50/60">
+                <tr key={o.id} className="table-row">
                   <td className="table-td">
                     <div className="text-xs font-semibold text-slate-800">{o.name}</div>
                     <div className="text-[10px] text-slate-400" dir="ltr">/{o.slug}</div>
@@ -104,10 +102,10 @@ export default function PlatformAdmin() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-800">کاربران</div>
+        <div className="border-b border-slate-100 px-4 py-3 dark:border-white/[.06]"><SectionHeader title="کاربران پلتفرم" subtitle="مدیریت دسترسی و بازنشانی رمز" /></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px]">
-            <thead className="bg-slate-50">
+            <thead className="bg-slate-50/80 dark:bg-white/[.03]">
               <tr>
                 <th className="table-th">کاربر</th>
                 <th className="table-th">وضعیت</th>
@@ -116,9 +114,9 @@ export default function PlatformAdmin() {
                 <th className="table-th"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-50">
+            <tbody className="divide-y divide-slate-50 dark:divide-white/[.04]">
               {data.userList.map((u: any) => (
-                <tr key={u.id} className="hover:bg-slate-50/60">
+                <tr key={u.id} className="table-row">
                   <td className="table-td">
                     <div className="text-xs font-semibold text-slate-800">
                       {u.name}

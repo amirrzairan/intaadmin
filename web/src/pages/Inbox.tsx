@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, auth, type Channel, type Conversation, type Message, type QuickReply } from '../lib/api';
+import { api, auth, type Channel, type Conversation, type Label, type Message, type QuickReply } from '../lib/api';
 import { useSession } from '../lib/session';
-import { Avatar, Badge, EmptyState, Spinner, Tabs } from '../components/ui';
+import { Avatar, Badge, EmptyState, Modal, Spinner, Tabs } from '../components/ui';
+import { Icon } from '../components/icons';
 import { STATUS_LABEL, channelMeta, faNum, formatTime, relativeTime } from '../lib/utils';
 
 export default function Inbox() {
@@ -25,6 +26,9 @@ export default function Inbox() {
   const [sendError, setSendError] = useState('');
   const [showQuick, setShowQuick] = useState(false);
   const [mobileThread, setMobileThread] = useState(false);
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [labelFilter, setLabelFilter] = useState<string>('');
+  const [labelsOpen, setLabelsOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -34,12 +38,13 @@ export default function Inbox() {
     if (filter === 'mine') params.assignee = 'me';
     if (filter === 'closed') params.status = 'closed';
     if (channelFilter) params.channelId = channelFilter;
+    if (labelFilter) params.labelId = labelFilter;
     if (search) params.search = search;
     const { conversations: list } = await api.conversations(orgId, params);
     setConversations(list);
     setLoadingList(false);
     return list;
-  }, [orgId, filter, channelFilter, search]);
+  }, [orgId, filter, channelFilter, search, labelFilter]);
 
   useEffect(() => {
     setLoadingList(true);
@@ -49,6 +54,7 @@ export default function Inbox() {
   useEffect(() => {
     api.channels(orgId).then((r) => setChannels(r.channels)).catch(() => {});
     api.quickReplies(orgId).then((r) => setQuickReplies(r.items)).catch(() => {});
+    api.labels(orgId).then((r) => setLabels(r.labels)).catch(() => {});
   }, [orgId]);
 
   const openConversation = useCallback(async (id: number) => {
@@ -129,11 +135,11 @@ export default function Inbox() {
   return (
     <div className="flex h-full min-h-0">
       {/* Conversation list */}
-      <div className={`flex w-full shrink-0 flex-col border-l border-slate-200 bg-white lg:w-[340px] ${mobileThread ? 'hidden lg:flex' : 'flex'}`}>
-        <div className="border-b border-slate-100 p-3">
+      <div className={`flex w-full shrink-0 flex-col border-l border-slate-200 bg-white dark:border-white/[.06] dark:bg-ink-800 lg:w-[350px] ${mobileThread ? 'hidden lg:flex' : 'flex'}`}>
+        <div className="border-b border-slate-100 p-3 dark:border-white/[.06]">
           <div className="mb-2 flex items-center justify-between">
-            <h1 className="text-sm font-bold text-slate-900">صندوق ورودی</h1>
-            <span className="badge bg-slate-100 text-slate-600">{faNum(conversations.length)} گفتگو</span>
+            <h1 className="text-sm font-bold text-slate-900 dark:text-white">صندوق ورودی</h1>
+            <span className="badge bg-slate-100 text-slate-600 dark:bg-white/[.07] dark:text-slate-300">{faNum(conversations.length)} گفتگو</span>
           </div>
           <input
             className="input mb-2 text-xs"
@@ -159,6 +165,27 @@ export default function Inbox() {
               ))}
             </select>
           )}
+          {labels.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              <button
+                onClick={() => setLabelFilter('')}
+                className={`chip ${!labelFilter ? 'chip-active' : ''}`}
+              >
+                همه برچسب‌ها
+              </button>
+              {labels.slice(0, 5).map((label) => (
+                <button
+                  key={label.id}
+                  onClick={() => setLabelFilter(labelFilter === String(label.id) ? '' : String(label.id))}
+                  className={`chip ${labelFilter === String(label.id) ? 'chip-active' : ''}`}
+                  style={labelFilter === String(label.id) ? { borderColor: label.color, color: label.color } : undefined}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: label.color }} />
+                  {label.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -174,8 +201,8 @@ export default function Inbox() {
                 <button
                   key={c.id}
                   onClick={() => openConversation(c.id)}
-                  className={`flex w-full items-start gap-2.5 border-b border-slate-50 px-3 py-3 text-right transition ${
-                    active ? 'bg-brand-50/70' : 'hover:bg-slate-50'
+                  className={`flex w-full items-start gap-2.5 border-b border-slate-50 px-3 py-3 text-right transition dark:border-white/[.04] ${
+                    active ? 'bg-brand-50/70 dark:bg-brand-500/10' : 'hover:bg-slate-50 dark:hover:bg-white/[.04]'
                   }`}
                 >
                   <div className="relative">
@@ -186,11 +213,11 @@ export default function Inbox() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-xs font-semibold text-slate-800">{c.contact_name || c.username || c.phone || 'بدون نام'}</span>
+                      <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{c.contact_name || c.username || c.phone || 'بدون نام'}</span>
                       <span className="shrink-0 text-[9px] text-slate-400">{relativeTime(c.last_message_at)}</span>
                     </div>
                     <div className="mt-0.5 flex items-center gap-1">
-                      <span className="truncate text-[11px] text-slate-500">{c.last_message_preview || '—'}</span>
+                      <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">{c.last_message_preview || '—'}</span>
                       {c.unread_count > 0 && (
                         <span className="grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-brand-600 px-1 text-[9px] font-bold text-white">
                           {faNum(c.unread_count)}
@@ -199,8 +226,8 @@ export default function Inbox() {
                     </div>
                     <div className="mt-1 flex items-center gap-1">
                       <span className="text-[9px] text-slate-400">{c.channel_name}</span>
-                      {c.assignee_name && <span className="badge bg-slate-100 text-slate-500">{c.assignee_name}</span>}
-                      {c.status === 'closed' && <span className="badge bg-slate-100 text-slate-500">بسته</span>}
+                      {c.assignee_name && <span className="badge bg-slate-100 text-slate-500 dark:bg-white/[.07] dark:text-slate-300">{c.assignee_name}</span>}
+                      {c.status === 'closed' && <span className="badge bg-slate-100 text-slate-500 dark:bg-white/[.07] dark:text-slate-300">بسته</span>}
                     </div>
                   </div>
                 </button>
@@ -211,7 +238,7 @@ export default function Inbox() {
       </div>
 
       {/* Thread */}
-      <div className={`min-w-0 flex-1 flex-col bg-slate-50 ${mobileThread ? 'flex' : 'hidden lg:flex'}`}>
+      <div className={`min-w-0 flex-1 flex-col bg-slate-50 dark:bg-ink-900 ${mobileThread ? 'flex' : 'hidden lg:flex'}`}>
         {!selectedId ? (
           <div className="grid flex-1 place-items-center">
             <EmptyState icon="🗂️" title="یک گفتگو انتخاب کنید" description="برای مشاهده پیام‌ها و پاسخ‌دهی، یکی از گفتگوهای سمت راست را انتخاب کنید." />
@@ -219,11 +246,11 @@ export default function Inbox() {
         ) : (
           <>
             {/* Header */}
-            <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2.5">
+            <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2.5 dark:border-white/[.06] dark:bg-ink-800">
               <button className="btn-ghost btn-sm lg:hidden" onClick={() => setMobileThread(false)}>←</button>
               <Avatar name={selected?.contact_name} id={selected?.contact_id} size="sm" />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-bold text-slate-900">{selected?.contact_name || 'بدون نام'}</div>
+                <div className="truncate text-xs font-bold text-slate-900 dark:text-white">{selected?.contact_name || 'بدون نام'}</div>
                 <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
                   <span>{channelMeta(selected?.channel_type || '').label}</span>
                   {selected?.username && <span dir="ltr">@{selected.username}</span>}
@@ -231,6 +258,10 @@ export default function Inbox() {
                 </div>
               </div>
               <div className="flex items-center gap-1">
+                <button className="btn-ghost btn-sm" onClick={() => setLabelsOpen(true)} title="برچسب‌گذاری">
+                  <Icon.labels className="h-3.5 w-3.5" />
+                  برچسب
+                </button>
                 <select
                   className="input w-auto py-1 text-[10px]"
                   value={selected?.status || 'open'}
@@ -240,9 +271,23 @@ export default function Inbox() {
                   <option value="pending">در انتظار</option>
                   <option value="closed">بسته</option>
                 </select>
-                <button className="btn-ghost btn-sm" onClick={assignToMe} title="واگذاری به من">👤 من</button>
+                <button className="btn-ghost btn-sm" onClick={assignToMe} title="واگذاری به من">
+                  <Icon.user className="h-3.5 w-3.5" />
+                  من
+                </button>
               </div>
             </div>
+
+            {(detail?.labels?.length > 0) && (
+              <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 bg-white px-3 py-1.5 dark:border-white/[.06] dark:bg-ink-800">
+                {detail.labels.map((label: Label) => (
+                  <span key={label.id} className="badge" style={{ background: `${label.color}1f`, color: label.color }}>
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: label.color }} />
+                    {label.name}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* Messages */}
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
@@ -263,7 +308,7 @@ export default function Inbox() {
                               ? 'border border-amber-200 bg-amber-50 text-amber-900'
                               : mine
                               ? 'bg-brand-600 text-white'
-                              : 'border border-slate-200 bg-white text-slate-800'
+                              : 'border border-slate-200 bg-white text-slate-800 dark:border-white/[.08] dark:bg-ink-700 dark:text-slate-100'
                           }`}
                         >
                           {isNote && <div className="mb-1 text-[9px] font-bold text-amber-600">یادداشت داخلی</div>}
@@ -287,13 +332,13 @@ export default function Inbox() {
             </div>
 
             {/* Composer */}
-            <div className="border-t border-slate-200 bg-white p-2.5">
+            <div className="border-t border-slate-200 bg-white p-2.5 dark:border-white/[.06] dark:bg-ink-800">
               {sendError && <div className="mb-2 rounded-lg bg-rose-50 px-3 py-1.5 text-[11px] text-rose-700">{sendError}</div>}
               <div className="mb-2 flex items-center gap-1.5">
-                <div className="flex rounded-lg bg-slate-100 p-0.5">
+                <div className="flex rounded-lg bg-slate-100 p-0.5 dark:bg-white/[.06]">
                   <button
                     onClick={() => setMode('reply')}
-                    className={`rounded-md px-2.5 py-1 text-[10px] font-medium ${mode === 'reply' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
+                    className={`rounded-md px-2.5 py-1 text-[10px] font-medium ${mode === 'reply' ? 'bg-white text-slate-800 shadow-sm dark:bg-white/[.14] dark:text-white' : 'text-slate-500'}`}
                   >
                     پاسخ
                   </button>
@@ -355,6 +400,52 @@ export default function Inbox() {
           </>
         )}
       </div>
+
+      {/* Label picker */}
+      <Modal
+        open={labelsOpen}
+        onClose={() => setLabelsOpen(false)}
+        title="برچسب‌گذاری گفتگو"
+        description={selected?.contact_name ? `مخاطب: ${selected.contact_name}` : undefined}
+        size="sm"
+      >
+        {labels.length === 0 ? (
+          <div className="py-4 text-center text-[11px] text-slate-400">
+            هنوز برچسبی نساخته‌اید. از صفحه «برچسب‌ها» اضافه کنید.
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {labels.map((label) => {
+              const attached = (detail?.labels || []).some((l: Label) => l.id === label.id);
+              return (
+                <button
+                  key={label.id}
+                  onClick={async () => {
+                    if (!selectedId) return;
+                    const result = attached
+                      ? await api.detachLabel(orgId, selectedId, label.id)
+                      : await api.attachLabel(orgId, selectedId, label.id);
+                    setDetail((d: any) => (d ? { ...d, labels: result.labels } : d));
+                    void loadConversations();
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-right transition ${
+                    attached
+                      ? 'border-brand-300 bg-brand-50 dark:border-brand-500/40 dark:bg-brand-500/15'
+                      : 'border-slate-200 hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/[.05]'
+                  }`}
+                >
+                  <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: label.color }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-medium text-slate-700 dark:text-slate-200">{label.name}</div>
+                    {label.description && <div className="truncate text-[9px] text-slate-400">{label.description}</div>}
+                  </div>
+                  {attached && <Icon.check className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
