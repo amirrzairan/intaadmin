@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Alert, Badge, Modal, PageHeader, SectionHeader, Spinner, StatCard } from '../components/ui';
@@ -75,10 +76,16 @@ export default function PlatformAdmin() {
         title="پنل مدیر پلتفرم"
         subtitle="نمای کل سیستم: همه سازمان‌ها، کاربران، کانال‌ها و ترافیک پیام"
         actions={
-          <button className="btn-ghost btn-sm" onClick={() => { void load(); void refresh(); }}>
-            <Icon.bolt className="h-3.5 w-3.5" />
-            به‌روزرسانی
-          </button>
+          <div className="flex gap-1.5">
+            <button className="btn-ghost btn-sm" onClick={() => { void load(); void refresh(); }}>
+              <Icon.bolt className="h-3.5 w-3.5" />
+              به‌روزرسانی
+            </button>
+            <Link to="/admin/danger" className="btn-ghost btn-sm text-rose-600 dark:text-rose-400">
+              <Icon.trash className="h-3.5 w-3.5" />
+              پاکسازی کامل
+            </Link>
+          </div>
         }
       />
 

@@ -177,14 +177,26 @@ export default function AppLayout() {
           })}
 
           {user?.isPlatformAdmin && (
+            <>
             <NavLink
               to="/admin"
+              end
               title="پنل مدیر پلتفرم"
               className={({ isActive }) => `sidebar-link ${isActive ? 'sidebar-link-active' : ''} ${collapsed ? 'lg:justify-center' : ''}`}
             >
               <Icon.shield className="h-[18px] w-[18px] shrink-0" />
               {!collapsed && <span className="flex-1 truncate">مدیر پلتفرم</span>}
             </NavLink>
+
+            <NavLink
+              to="/admin/danger"
+              title="پاکسازی کامل و بکاپ"
+              className={({ isActive }) => `sidebar-link text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-300 ${isActive ? 'bg-rose-50 text-rose-700 hover:bg-rose-50 dark:bg-rose-500/15 dark:text-rose-200' : ''} ${collapsed ? 'lg:justify-center' : ''}`}
+            >
+              <Icon.trash className="h-[18px] w-[18px] shrink-0" />
+              {!collapsed && <span className="flex-1 truncate">پاکسازی کامل</span>}
+            </NavLink>
+            </>
           )}
         </nav>
 

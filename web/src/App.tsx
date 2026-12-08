@@ -12,6 +12,7 @@ import Settings from './pages/Settings';
 import PlatformAdmin from './pages/PlatformAdmin';
 import Labels from './pages/Labels';
 import Reports from './pages/Reports';
+import DangerZonePage from './pages/DangerZone';
 
 function Protected() {
   const { user, loading } = useSession();
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/team" element={<Team />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/admin" element={<PlatformAdmin />} />
+          <Route path="/admin/danger" element={<DangerZonePage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
