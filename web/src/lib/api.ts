@@ -167,6 +167,17 @@ export const api = {
       `/admin/users/${id}`, { method: 'DELETE' }
     ),
 
+  /* ---- full wipe / backups ---- */
+  wipePreview: () => request<{ counts: Record<string, number>; phrase: string; backupDirectory: string }>('/admin/wipe-preview'),
+  wipe: (body: { confirm: string; password: string; skipBackup?: boolean }) =>
+    request<{ ok: boolean; deleted: Record<string, number>; backup: { name: string; sizeMb: string } | null; message: string }>(
+      '/admin/wipe', { method: 'POST', body }
+    ),
+  backups: () => request<{ backups: { name: string; sizeMb: string; createdAt: string }[]; directory: string }>('/admin/backups'),
+  createBackup: () => request<{ ok: boolean; backup: { name: string; sizeMb: string } }>('/admin/backups', { method: 'POST' }),
+  restoreBackup: (name: string, password: string) =>
+    request<{ ok: boolean; message: string }>('/admin/restore', { method: 'POST', body: { name, password } }),
+
   adminOverview: () => request<any>('/admin/overview'),
   adminUpdateUser: (id: number, body: any) => request<any>(`/admin/users/${id}`, { method: 'PATCH', body }),
 };

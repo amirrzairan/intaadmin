@@ -1,8 +1,11 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { db, dbPath } from '../lib/db.js';
 import { q, logActivity } from '../lib/db.js';
 import { bus, safeJson, sendOutbound } from '../lib/inbox.js';
-import { requireOrg, requirePlatformAdmin, hashPassword, sha256, randomToken } from '../lib/auth.js';
+import { requireOrg, requirePlatformAdmin, hashPassword, verifyPassword, sha256, randomToken } from '../lib/auth.js';
 
 const router = express.Router();
 
@@ -38,6 +41,168 @@ router.get('/orgs/:orgId/activity-feed', requireOrg, (req, res) => {
       WHERE a.org_id = ? ORDER BY a.id DESC LIMIT 30`, req.org.id
   );
   res.json({ items: items.map((i) => ({ ...i, meta: safeJson(i.meta, {}) })) });
+});
+
+/* ---------- Danger zone: full wipe (platform admin only) ---------- */
+
+const WIPE_TABLES = [
+  'conversation_labels', 'labels', 'messages', 'conversations', 'contacts',
+  'channels', 'quick_replies', 'api_keys', 'invites', 'memberships',
+  'activity_log', 'orgs', 'users',
+];
+const WIPE_PHRASE = 'پاکسازی کامل';
+
+function backupDir() {
+  const dir = path.join(path.dirname(dbPath), 'backups');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** Creates a consistent VACUUM INTO snapshot of the live database. */
+function snapshotDatabase(prefix = 'wipe') {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const file = path.join(backupDir(), `${prefix}-${stamp}.db`);
+  db.prepare('VACUUM INTO ?').run(file);
+  return file;
+}
+
+function fileSizeMb(file) {
+  try { return (fs.statSync(file).size / (1024 * 1024)).toFixed(2); } catch { return '0'; }
+}
+
+/** Lists available backup snapshots, newest first. */
+router.get('/admin/backups', requirePlatformAdmin, (_req, res) => {
+  const dir = backupDir();
+  const files = fs.readdirSync(dir)
+    .filter((f) => f.endsWith('.db'))
+    .map((f) => {
+      const full = path.join(dir, f);
+      const stat = fs.statSync(full);
+      return { name: f, sizeMb: (stat.size / (1024 * 1024)).toFixed(2), createdAt: stat.mtime.toISOString() };
+    })
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+    .slice(0, 30);
+  res.json({ backups: files, directory: dir });
+});
+
+/** Creates an on-demand backup without deleting anything. */
+router.post('/admin/backups', requirePlatformAdmin, (_req, res) => {
+  const file = snapshotDatabase('manual');
+  res.status(201).json({ ok: true, backup: { name: path.basename(file), sizeMb: fileSizeMb(file) } });
+});
+
+/** Returns what a wipe would destroy, so the UI can warn precisely. */
+router.get('/admin/wipe-preview', requirePlatformAdmin, (_req, res) => {
+  const counts = {};
+  for (const table of WIPE_TABLES) {
+    try { counts[table] = db.prepare(`SELECT COUNT(*) c FROM ${table}`).get().c; } catch { counts[table] = 0; }
+  }
+  res.json({ counts, phrase: WIPE_PHRASE, backupDirectory: backupDir() });
+});
+
+/**
+ * Permanently deletes ALL data (every user, org, channel, message...).
+ * Requires: platform admin + typed confirmation phrase + current password.
+ * A backup snapshot is taken automatically before anything is deleted unless
+ * skipBackup is explicitly true — this cannot be undone afterwards.
+ */
+router.post('/admin/wipe', requirePlatformAdmin, (req, res) => {
+  const confirm = String(req.body?.confirm || '').trim();
+  const password = String(req.body?.password || '');
+  const skipBackup = req.body?.skipBackup === true;
+
+  if (confirm !== WIPE_PHRASE) {
+    return res.status(400).json({
+      error: `برای تأیید، عبارت «${WIPE_PHRASE}» را دقیقاً وارد کنید.`,
+      requiresPhrase: WIPE_PHRASE,
+    });
+  }
+
+  const admin = q.get('SELECT * FROM users WHERE id = ?', req.user.id);
+  if (!admin || !verifyPassword(password, admin.password_hash)) {
+    return res.status(400).json({ error: 'رمز عبور صحیح نیست.' });
+  }
+
+  let backupFile = null;
+  if (!skipBackup) {
+    try {
+      backupFile = snapshotDatabase('pre-wipe');
+    } catch (err) {
+      return res.status(500).json({
+        error: `ساخت بکاپ قبل از پاکسازی ناموفق بود؛ عملیات متوقف شد: ${err.message}`,
+      });
+    }
+  }
+
+  const deleted = {};
+  try {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('BEGIN');
+    for (const table of WIPE_TABLES) {
+      try {
+        const info = db.prepare(`DELETE FROM ${table}`).run();
+        deleted[table] = Number(info.changes ?? 0);
+      } catch {
+        deleted[table] = 0;
+      }
+    }
+    try { db.prepare('DELETE FROM sqlite_sequence').run(); } catch { /* table may not exist */ }
+    db.exec('COMMIT');
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    db.exec('PRAGMA foreign_keys = ON');
+    return res.status(500).json({ error: `پاکسازی ناموفق بود و بازگردانی شد: ${err.message}` });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+
+  res.clearCookie('hp_session');
+  res.json({
+    ok: true,
+    deleted,
+    backup: backupFile ? { name: path.basename(backupFile), sizeMb: fileSizeMb(backupFile) } : null,
+    message: 'همه داده‌ها پاک شد. با ساخت حساب جدید از ابتدا شروع کنید.',
+  });
+});
+
+/** Restores a snapshot. Restricted to platform admin + password confirmation. */
+router.post('/admin/restore', requirePlatformAdmin, (req, res) => {
+  const name = String(req.body?.name || '');
+  const password = String(req.body?.password || '');
+  if (!/^[A-Za-z0-9._-]+\.db$/.test(name)) {
+    return res.status(400).json({ error: 'نام فایل بکاپ نامعتبر است.' });
+  }
+  const admin = q.get('SELECT * FROM users WHERE id = ?', req.user.id);
+  if (!admin || !verifyPassword(password, admin.password_hash)) {
+    return res.status(400).json({ error: 'رمز عبور صحیح نیست.' });
+  }
+  const file = path.join(backupDir(), name);
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'فایل بکاپ پیدا نشد.' });
+
+  // Attach the snapshot and copy its tables over the live database.
+  try {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.prepare('ATTACH DATABASE ? AS snap').run(file);
+    db.exec('BEGIN');
+    for (const table of [...WIPE_TABLES].reverse()) {
+      try { db.prepare(`DELETE FROM ${table}`).run(); } catch { /* ignore */ }
+    }
+    for (const table of WIPE_TABLES) {
+      try {
+        db.prepare(`INSERT INTO ${table} SELECT * FROM snap.${table}`).run();
+      } catch { /* table may not exist in the snapshot */ }
+    }
+    db.exec('COMMIT');
+    db.exec('DETACH DATABASE snap');
+    db.exec('PRAGMA foreign_keys = ON');
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    try { db.exec('DETACH DATABASE snap'); } catch { /* ignore */ }
+    db.exec('PRAGMA foreign_keys = ON');
+    return res.status(500).json({ error: `بازیابی ناموفق بود: ${err.message}` });
+  }
+  res.clearCookie('hp_session');
+  res.json({ ok: true, message: 'بکاپ بازیابی شد. دوباره وارد شوید.' });
 });
 
 /* ---------- Platform admin ---------- */
