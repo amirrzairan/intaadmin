@@ -165,4 +165,26 @@ export function statsHandler(req, res) {
 
 router.get('/:orgId/stats', requireOrg, statsHandler);
 
+/**
+ * Danger zone: only the owner can permanently delete a workspace.
+ * Requires typing the workspace name to confirm.
+ */
+router.delete('/:orgId', requireOrg, (req, res) => {
+  if (req.role !== 'owner') {
+    return res.status(403).json({ error: 'فقط مالک سازمان می‌تواند آن را حذف کند.' });
+  }
+  const confirmName = String(req.body?.confirmName || '').trim();
+  if (confirmName !== req.org.name.trim()) {
+    return res.status(400).json({
+      error: 'برای تأیید حذف، نام سازمان را دقیقاً وارد کنید.',
+      requiresName: req.org.name,
+    });
+  }
+  const members = q.get('SELECT COUNT(*) c FROM memberships WHERE org_id = ?', req.org.id).c;
+  const conversations = q.get('SELECT COUNT(*) c FROM conversations WHERE org_id = ?', req.org.id).c;
+  q.run('DELETE FROM orgs WHERE id = ?', req.org.id); // cascades everything
+  logActivity(null, req.user.id, 'org.delete', { orgId: req.org.id, name: req.org.name, members, conversations });
+  res.json({ ok: true, deleted: { name: req.org.name, members, conversations } });
+});
+
 export default router;

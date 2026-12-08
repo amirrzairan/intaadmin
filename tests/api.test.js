@@ -410,3 +410,185 @@ test('webhook URLs work behind a proxy host header', async () => {
   const convs = await api('/api/1/conversations');
   assert.ok(convs.json.conversations.some((c) => c.contact_name === 'پروکسی'));
 });
+
+/* ==================== account / workspace deletion ==================== */
+
+async function registerUser(email, name = 'کاربر تست') {
+  const res = await api('/api/auth/register', {
+    method: 'POST', auth: false,
+    body: { email, name, password: 'password123', orgName: `سازمان ${name}` },
+  });
+  return { token: res.json.token, user: res.json.user, orgId: res.json.orgs[0].org_id };
+}
+
+test('deleting an account requires the DELETE phrase and correct password', async () => {
+  const victim = await registerUser('victim-1@example.com', 'قربانی');
+  const auth = { authorization: `Bearer ${victim.token}` };
+
+  const wrongPhrase = await fetch(`${BASE}/api/auth/me`, {
+    method: 'DELETE', headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ confirm: 'delete', password: 'password123' }),
+  });
+  assert.equal(wrongPhrase.status, 400);
+
+  const wrongPassword = await fetch(`${BASE}/api/auth/me`, {
+    method: 'DELETE', headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ confirm: 'DELETE', password: 'nope' }),
+  });
+  assert.equal(wrongPassword.status, 400);
+
+  // account still usable
+  const me = await fetch(`${BASE}/api/auth/me`, { headers: auth });
+  assert.equal(me.status, 200);
+});
+
+test('account deletion removes the user and their solo workspace with all data', async () => {
+  const victim = await registerUser('victim-2@example.com', 'حذف‌شونده');
+  const auth = { authorization: `Bearer ${victim.token}` };
+
+  // give the workspace some data
+  const ch = await fetch(`${BASE}/api/${victim.orgId}/channels`, {
+    method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'telegram', name: 'کانال حذفی', credentials: { token: '1:a' } }),
+  });
+  assert.equal(ch.status, 201);
+  const channelId = (await ch.json()).channel.id;
+  await fetch(`${BASE}/webhook/telegram/${channelId}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: { message_id: 1, from: { id: 4321, first_name: 'مشتری' }, chat: { id: 4321 }, text: 'سلام' } }),
+  });
+
+  const del = await fetch(`${BASE}/api/auth/me`, {
+    method: 'DELETE', headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ confirm: 'DELETE', password: 'password123' }),
+  });
+  assert.equal(del.status, 200);
+  const body = await del.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.deletedOrgs.length, 1);
+
+  // token no longer works
+  const after = await fetch(`${BASE}/api/auth/me`, { headers: auth });
+  assert.equal(after.status, 401);
+
+  // login impossible
+  const login = await api('/api/auth/login', {
+    method: 'POST', auth: false,
+    body: { email: 'victim-2@example.com', password: 'password123' },
+  });
+  assert.equal(login.status, 401);
+
+  // workspace data is gone (channel id no longer resolves)
+  const hook = await fetch(`${BASE}/webhook/telegram/${channelId}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: { message_id: 2, from: { id: 1 }, chat: { id: 1 }, text: 'x' } }),
+  });
+  assert.equal(hook.status, 404);
+});
+
+test('account deletion keeps shared workspaces that have another owner', async () => {
+  const ownerA = await registerUser('shared-a@example.com', 'مالک الف');
+  const ownerB = await registerUser('shared-b@example.com', 'مالک ب');
+
+  // add B as owner of A's workspace
+  const add = await fetch(`${BASE}/api/orgs/${ownerA.orgId}/members`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${ownerA.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'shared-b@example.com', role: 'owner' }),
+  });
+  assert.equal(add.status, 201);
+
+  // A deletes their account
+  const del = await fetch(`${BASE}/api/auth/me`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${ownerA.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ confirm: 'DELETE', password: 'password123' }),
+  });
+  assert.equal(del.status, 200);
+  assert.deepEqual((await del.json()).deletedOrgs, []); // shared org survives
+
+  // B still has access
+  const bView = await fetch(`${BASE}/api/${ownerA.orgId}/channels`, {
+    headers: { authorization: `Bearer ${ownerB.token}` },
+  });
+  assert.equal(bView.status, 200);
+});
+
+test('only the owner can delete a workspace, and the name must match', async () => {
+  const owner = await registerUser('ws-owner@example.com', 'مالک فضا');
+  const memberEmail = 'ws-agent@example.com';
+  await fetch(`${BASE}/api/orgs/${owner.orgId}/members`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${owner.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: memberEmail, name: 'کارشناس', password: 'password123', role: 'admin' }),
+  });
+  const agentLogin = await api('/api/auth/login', { method: 'POST', auth: false, body: { email: memberEmail, password: 'password123' } });
+  const agentToken = agentLogin.json.token;
+
+  // admin (not owner) cannot delete
+  const denied = await fetch(`${BASE}/api/orgs/${owner.orgId}`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${agentToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ confirmName: 'سازمان مالک فضا' }),
+  });
+  assert.equal(denied.status, 403);
+
+  // owner with wrong name fails
+  const wrongName = await fetch(`${BASE}/api/orgs/${owner.orgId}`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${owner.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ confirmName: 'نام اشتباه' }),
+  });
+  assert.equal(wrongName.status, 400);
+
+  // owner with correct name succeeds
+  const orgsRes = await fetch(`${BASE}/api/orgs`, { headers: { authorization: `Bearer ${owner.token}` } });
+  const orgName = (await orgsRes.json()).orgs.find((o) => o.org_id === owner.orgId).org_name;
+  const ok = await fetch(`${BASE}/api/orgs/${owner.orgId}`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${owner.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ confirmName: orgName }),
+  });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).deleted.name, orgName);
+
+  // workspace gone
+  const after = await fetch(`${BASE}/api/${owner.orgId}/channels`, { headers: { authorization: `Bearer ${owner.token}` } });
+  assert.equal(after.status, 404);
+});
+
+test('platform admin can hard-delete a user but not themselves', async () => {
+  const target = await registerUser('to-delete@example.com', 'هدف');
+
+  const selfDelete = await fetch(`${BASE}/api/admin/users/${1}`, {
+    method: 'DELETE', headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(selfDelete.status, 400);
+
+  const nonAdmin = await fetch(`${BASE}/api/admin/users/${target.user.id}`, {
+    method: 'DELETE', headers: { authorization: `Bearer ${target.token}` },
+  });
+  assert.equal(nonAdmin.status, 403);
+
+  const ok = await fetch(`${BASE}/api/admin/users/${target.user.id}`, {
+    method: 'DELETE', headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.deletedUser.id, target.user.id);
+
+  const login = await api('/api/auth/login', {
+    method: 'POST', auth: false,
+    body: { email: 'to-delete@example.com', password: 'password123' },
+  });
+  assert.equal(login.status, 401);
+});
+
+test('deletion endpoints reject unauthenticated calls', async () => {
+  const del = await fetch(`${BASE}/api/auth/me`, { method: 'DELETE' });
+  assert.equal(del.status, 401);
+  const org = await fetch(`${BASE}/api/orgs/1`, { method: 'DELETE' });
+  assert.equal(org.status, 401);
+  const admin = await fetch(`${BASE}/api/admin/users/1`, { method: 'DELETE' });
+  assert.equal(admin.status, 401);
+});

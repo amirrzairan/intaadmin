@@ -155,6 +155,18 @@ export const api = {
       URL.revokeObjectURL(url);
     }),
 
+  /* ---- danger zone: deletions ---- */
+  deleteMe: (body: { confirm: string; password: string }) =>
+    request<{ ok: boolean; deletedOrgs: string[] }>('/auth/me', { method: 'DELETE', body }),
+  deleteOrg: (orgId: number, confirmName: string) =>
+    request<{ ok: boolean; deleted: { name: string; members: number; conversations: number } }>(
+      `/orgs/${orgId}`, { method: 'DELETE', body: { confirmName } }
+    ),
+  adminDeleteUser: (id: number) =>
+    request<{ ok: boolean; deletedUser: { id: number; email: string }; deletedOrgs: string[] }>(
+      `/admin/users/${id}`, { method: 'DELETE' }
+    ),
+
   adminOverview: () => request<any>('/admin/overview'),
   adminUpdateUser: (id: number, body: any) => request<any>(`/admin/users/${id}`, { method: 'PATCH', body }),
 };

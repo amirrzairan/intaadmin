@@ -80,6 +80,35 @@ router.patch('/admin/users/:userId', requirePlatformAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+/**
+ * Platform admin: permanently delete a user account.
+ * Organizations owned solely by this user are deleted as well.
+ */
+router.delete('/admin/users/:userId', requirePlatformAdmin, (req, res) => {
+  const user = q.get('SELECT * FROM users WHERE id = ?', req.params.userId);
+  if (!user) return res.status(404).json({ error: 'کاربر پیدا نشد.' });
+  if (user.id === req.user.id) {
+    return res.status(400).json({ error: 'نمی‌توانید حساب خودتان را از اینجا حذف کنید.' });
+  }
+
+  const owned = q.all("SELECT org_id FROM memberships WHERE user_id = ? AND role = 'owner'", user.id);
+  const deletedOrgs = [];
+  for (const { org_id } of owned) {
+    const others = q.get(
+      "SELECT COUNT(*) c FROM memberships WHERE org_id = ? AND role = 'owner' AND user_id != ?",
+      org_id, user.id
+    ).c;
+    if (others === 0) {
+      const org = q.get('SELECT name FROM orgs WHERE id = ?', org_id);
+      q.run('DELETE FROM orgs WHERE id = ?', org_id);
+      if (org) deletedOrgs.push(org.name);
+    }
+  }
+  q.run('DELETE FROM users WHERE id = ?', user.id);
+  logActivity(null, req.user.id, 'admin.user.delete', { userId: user.id, email: user.email, deletedOrgs });
+  res.json({ ok: true, deletedUser: { id: user.id, email: user.email }, deletedOrgs });
+});
+
 /* ---------- API keys for external integrations ---------- */
 router.get('/orgs/:orgId/api-keys', requireOrg, (req, res) => {
   res.json({
