@@ -9,7 +9,7 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/hamrah}"
 APP_USER="${APP_USER:-hamrah}"
 REPO_URL="${REPO_URL:-https://github.com/amirrzairan/intaadmin.git}"
-BRANCH="${BRANCH:-arena/df68aef6-intaadmin}"
+BRANCH="${BRANCH:-main}"
 SERVICE="hamrah"
 
 info()  { printf "\033[1;34m▸ %s\033[0m\n" "$*"; }

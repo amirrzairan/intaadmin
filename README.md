@@ -32,7 +32,7 @@
 روی سرور اوبونتو ۲۰.۰۴+ یا دبیان ۱۱+ با دسترسی root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amirrzairan/intaadmin/arena/df68aef6-intaadmin/scripts/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/amirrzairan/intaadmin/main/scripts/install.sh | sudo bash
 ```
 
 یا اگر مخزن را clone کرده‌اید:
