@@ -3,7 +3,7 @@ import { api, type Channel, type ChannelType } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Alert, Badge, CopyField, EmptyState, Modal, PageHeader, SectionHeader, Spinner } from '../components/ui';
 import { Icon } from '../components/icons';
-import { channelMeta, formatDate } from '../lib/utils';
+import { channelMeta, formatDate, webhookUrl } from '../lib/utils';
 
 const STATUS_META: Record<string, { label: string; tone: 'green' | 'rose' | 'slate' | 'amber' }> = {
   connected: { label: 'متصل', tone: 'green' },
@@ -193,7 +193,7 @@ export default function Channels() {
 
                 {canManage && typeDef && (
                   <div className="mt-3 space-y-2 rounded-xl bg-slate-50 p-2.5 dark:bg-white/[.03]">
-                    <CopyField label="آدرس وبهوک این کانال" value={`${window.location.origin}/webhook/${ch.type}/${ch.id}`} />
+                    <CopyField label="آدرس وبهوک این کانال" value={webhookUrl(ch.type, ch.id)} />
                     <p className="text-[10px] leading-5 text-slate-500 dark:text-slate-400">{typeDef.webhookHint}</p>
                   </div>
                 )}

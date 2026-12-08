@@ -97,3 +97,31 @@ export function copy(text: string) {
   el.remove();
   return Promise.resolve();
 }
+
+/**
+ * Base URL used for webhook/widget URLs.
+ * Prefers the server-configured PUBLIC_URL (works behind proxies/CDNs) and
+ * falls back to the browser origin.
+ */
+let cachedPublicBase: string | null = null;
+
+export function getPublicBase(): string {
+  if (cachedPublicBase !== null) return cachedPublicBase;
+  cachedPublicBase = window.location.origin;
+  fetch('/api/config')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((cfg) => {
+      if (cfg?.publicUrl) cachedPublicBase = cfg.publicUrl;
+    })
+    .catch(() => {});
+  return cachedPublicBase;
+}
+
+export function webhookUrl(type: string, channelId: number | string): string {
+  return `${getPublicBase()}/webhook/${type}/${channelId}`;
+}
+
+export function widgetScript(channelId: string = 'CHANNEL_ID', color = '#3563ff', title = 'پشتیبانی'): string {
+  const base = getPublicBase();
+  return `<script src="${base}/widget.js" data-channel="${channelId}" data-api="${base}" data-color="${color}" data-title="${title}" defer></script>`;
+}
