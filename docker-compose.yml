@@ -1,0 +1,28 @@
+services:
+  hamrah:
+    build: .
+    image: hamrah-payam:latest
+    container_name: hamrah
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      DATA_DIR: /data
+      # مقادیر زیر را در فایل .env کنار docker-compose قرار دهید
+      JWT_SECRET: ${JWT_SECRET:-please-change-this-secret}
+      CREDENTIAL_KEY: ${CREDENTIAL_KEY:-please-change-this-key}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      HAMRAH_MOCK: ${HAMRAH_MOCK:-0}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+    volumes:
+      - hamrah-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  hamrah-data:
