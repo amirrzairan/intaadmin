@@ -3,7 +3,7 @@ import { api, type ApiKey, type QuickReply } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Alert, Badge, CopyField, EmptyState, Modal, PageHeader, SectionHeader, Spinner } from '../components/ui';
 import { Icon } from '../components/icons';
-import { formatDate } from '../lib/utils';
+import { formatDate, widgetScript } from '../lib/utils';
 
 type Tab = 'general' | 'quick' | 'api' | 'widget' | 'profile';
 
@@ -208,7 +208,7 @@ export default function Settings() {
               <div className="space-y-3">
                 <CopyField
                   label="کد اسکریپت (قبل از </body> قرار دهید)"
-                  value={`<script src="${window.location.origin}/widget.js" data-channel="CHANNEL_ID" data-api="${window.location.origin}" data-color="#3563ff" data-title="پشتیبانی" defer></script>`}
+                  value={widgetScript()}
                 />
                 <div className="rounded-xl bg-slate-50 p-3 text-[10px] leading-6 text-slate-500 dark:bg-white/[.03] dark:text-slate-400">
                   <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">مراحل نصب:</div>

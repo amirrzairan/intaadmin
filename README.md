@@ -72,6 +72,20 @@ journalctl -u hamrah -f      # لاگ زنده
 
 ---
 
+## 🌐 اجرای روی دامنه اختصاصی
+
+اگر دامنه دارید (مثلاً `insta.amirrezasalehi.ir`):
+
+```bash
+git clone https://github.com/amirrzairan/intaadmin.git
+cd intaadmin
+sudo bash scripts/deploy-domain.sh insta.amirrezasalehi.ir you@example.com
+```
+
+این اسکریپت به‌طور خودکار: Node.js → برنامه → Nginx → **SSL رایگان Let's Encrypt** → فایروال → بررسی سلامت.
+
+راهنمای کامل گام‌به‌گام: **[docs/DEPLOY-DOMAIN.md](docs/DEPLOY-DOMAIN.md)**
+
 ## 🐳 نصب با داکر
 
 ```bash

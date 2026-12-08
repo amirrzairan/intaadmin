@@ -58,6 +58,15 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/v1', publicApi); // public API must be mounted before session-guarded routers
+/* Public runtime config for the SPA (no secrets) */
+app.get('/api/config', (_req, res) => {
+  res.json({
+    publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
+    mock: process.env.HAMRAH_MOCK === '1',
+    version: '1.0.0',
+  });
+});
+
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/orgs', orgRoutes);
 app.use('/api', channelRoutes);

@@ -372,3 +372,41 @@ test('viewer cannot attach labels', async () => {
   });
   assert.equal(res.status, 403);
 });
+
+test('public config endpoint exposes PUBLIC_URL without secrets', async () => {
+  const { status, json } = await api('/api/config', { auth: false });
+  assert.equal(status, 200);
+  assert.ok('publicUrl' in json);
+  assert.ok('mock' in json);
+  assert.equal(typeof json.publicUrl, 'string');
+  // never leak secrets through the public config
+  const raw = JSON.stringify(json).toLowerCase();
+  assert.ok(!raw.includes('secret'));
+  assert.ok(!raw.includes('token'));
+  assert.ok(!raw.includes('key'));
+});
+
+test('webhook URLs work behind a proxy host header', async () => {
+  // Simulates Nginx forwarding a request for the production domain
+  const ch = await api('/api/1/channels', {
+    method: 'POST',
+    body: { type: 'bale', name: 'کانال دامنه', credentials: { token: 'x:y' } },
+  });
+  const channelId = ch.json.channel.id;
+  const res = await fetch(`${BASE}/api/1/channels`, {
+    headers: { authorization: `Bearer ${token}`, host: 'insta.amirrezasalehi.ir', 'x-forwarded-proto': 'https' },
+  });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.ok(data.channels.some((c) => c.id === channelId));
+
+  // inbound webhook via the proxy host must still be accepted
+  const hook = await fetch(`${BASE}/webhook/bale/${channelId}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', host: 'insta.amirrezasalehi.ir' },
+    body: JSON.stringify({ message: { message_id: 5, from: { id: 9001, first_name: 'پروکسی' }, chat: { id: 9001 }, text: 'سلام از دامنه' } }),
+  });
+  assert.equal(hook.status, 200);
+  const convs = await api('/api/1/conversations');
+  assert.ok(convs.json.conversations.some((c) => c.contact_name === 'پروکسی'));
+});
